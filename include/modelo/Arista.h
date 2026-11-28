@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/// Qué se minimiza en ruteo y MST: el enunciado pide rutas "por tiempo/distancia".
+enum class Criterio { Tiempo, Distancia };
+
 /**
  * @struct Arista
  * @brief Tramo de calle, pasarela, tubería o cable entre dos vértices.
@@ -22,4 +25,9 @@ struct Arista {
 
     /// Peso recomendado por el enunciado: tiempo = longitud / velocidad.
     double tiempo() const { return longitud / velocidad; }
+
+    /// Peso de la arista según el criterio elegido.
+    double peso(Criterio criterio) const {
+        return criterio == Criterio::Tiempo ? tiempo() : longitud;
+    }
 };
