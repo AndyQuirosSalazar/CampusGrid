@@ -1,10 +1,8 @@
-/**
- * @file main.cpp
- * @brief Punto de entrada de CampusGrid: carga los CSV y abre la ventana.
- *
- * Busca vertices.csv y aristas.csv junto al .exe y, si no están, en la
- * carpeta actual. Si tampoco están ahí, pide escogerlos con un diálogo.
- */
+// main.cpp
+// Punto de entrada de CampusGrid: busca y carga los CSV y abre la ventana.
+//
+// Los CSV se buscan primero junto al .exe y luego en la carpeta actual.
+// Si no están en ninguno de los dos lugares, se piden con un diálogo.
 #include <fstream>
 #include <string>
 #include <vector>
@@ -22,7 +20,7 @@
 
 namespace {
 
-/// Carpeta donde está el ejecutable (con separador final), o "" si no se puede saber.
+// Carpeta donde está el ejecutable (terminada en separador), o "" si no se puede saber.
 std::string carpetaEjecutable(const char* argv0) {
     std::string ruta;
 #ifdef _WIN32
@@ -37,8 +35,9 @@ std::string carpetaEjecutable(const char* argv0) {
 
 bool existe(const std::string& ruta) { return std::ifstream(ruta).good(); }
 
-/// Pide un archivo CSV con el diálogo nativo; devuelve "" si se cancela.
-// shortcut: rutas con tildes/ñ elegidas en el diálogo pueden fallar al abrirse (ifstream no usa UTF-8 en Windows); los CSV junto al .exe no tienen ese problema.
+// Pide un archivo CSV con el diálogo de Windows; devuelve "" si se cancela.
+// Nota: una ruta elegida aquí que tenga tildes o ñ puede no abrirse, porque
+// ifstream en Windows no interpreta UTF-8. Los CSV junto al .exe no tienen ese problema.
 std::string pedirArchivo(const char* titulo) {
     Fl_Native_File_Chooser dialogo;
     dialogo.title(titulo);
@@ -50,7 +49,7 @@ std::string pedirArchivo(const char* titulo) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    Fl::scheme("gtk+");
+    Fl::scheme("gtk+");  // estilo visual de los botones de FLTK
 
     std::string carpeta = carpetaEjecutable(argc > 0 ? argv[0] : nullptr);
     std::string vertices = carpeta + "vertices.csv";

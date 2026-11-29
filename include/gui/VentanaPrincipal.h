@@ -1,7 +1,5 @@
-/**
- * @file VentanaPrincipal.h
- * @brief Ventana de CampusGrid: mapa, panel de acciones y área de reportes.
- */
+// VentanaPrincipal.h
+// Ventana de CampusGrid: mapa, panel de botones y área de reportes.
 #pragma once
 
 #include <string>
@@ -20,27 +18,25 @@ class Fl_Spinner;
 class Fl_Text_Buffer;
 class Fl_Text_Display;
 
-/**
- * @class VentanaPrincipal
- * @brief Conecta la interfaz con los algoritmos.
- *
- * Distribución: mapa a la izquierda, botones a la derecha y abajo un área
- * de texto donde aparecen los reportes. Cada botón llama a un método
- * accion*() público (así también se pueden invocar desde pruebas).
- *
- * Flujo de uso:
- * - Modo "Seleccionar ruta": clic en un nodo = origen, otro = destino.
- * - Modo "Cerrar aristas": clic en una arista la marca/desmarca para cerrar.
- */
+// Conecta la interfaz con los algoritmos.
+// Distribución: mapa a la izquierda, botones a la derecha y abajo un área de
+// texto donde aparecen los reportes.
+//
+// Cómo se usa:
+//  - Modo "Seleccionar ruta": primer clic en un nodo = origen, segundo = destino.
+//  - Modo "Cerrar aristas": clic en una arista la marca o desmarca para cerrarla;
+//    luego "Simular cierres" aplica los cierres y compara la ruta.
+//
+// El código está repartido en dos archivos:
+//   VentanaPrincipal.cpp -> construcción de la ventana y selección en el mapa
+//   VentanaAcciones.cpp  -> lo que hace cada botón
 class VentanaPrincipal : public Fl_Double_Window {
 public:
-    /**
-     * @param grafo         Grafo ya cargado (la ventana lo modifica al simular cierres).
-     * @param erroresCarga  Filas descartadas al leer los CSV, para mostrarlas al inicio.
-     */
+    // grafo: ya cargado (la ventana lo modifica al simular cierres).
+    // erroresCarga: filas descartadas al leer los CSV, para mostrarlas al inicio.
     VentanaPrincipal(Grafo& grafo, const std::vector<std::string>& erroresCarga);
 
-    // --- Acciones de los botones ---
+    // Acciones de los botones (públicas para poder llamarlas también desde pruebas).
     void accionDijkstra();
     void accionAEstrella();
     void accionAlternativa();
@@ -51,21 +47,24 @@ public:
     void accionCriticos();
     void accionLimpiar();
 
-    // --- Acciones del mapa ---
+    // Respuesta a los clics en el mapa.
     void seleccionarNodo(int vertice);
     void alternarCierre(int arista);
 
-    /// Cambia el modo de clic del mapa.
+    // Cambia el modo de clic del mapa (true = cerrar aristas, false = elegir ruta).
     void setModoCierre(bool cierre);
 
 private:
-    Criterio criterio() const;
-    bool hayOrigenDestino();
-    void mostrar(const std::string& texto);
-    void actualizarSeleccion();
-    std::string nombreArista(int arista) const;
-    /// Explicación extra cuando no hay ruta ("" si la hay).
-    std::string motivoSinRuta(const ResultadoRuta& ruta) const;
+    // Partes de la construcción de la ventana.
+    void crearPanel(int x, int y, int ancho, int alto);
+    void mostrarResumenInicial(const std::vector<std::string>& erroresCarga);
+
+    // Ayudas.
+    Criterio criterio() const;                 // criterio elegido en el menú
+    bool hayOrigenDestino();                   // avisa si falta elegir origen o destino
+    void mostrar(const std::string& texto);    // reemplaza el texto del área de reportes
+    void actualizarSeleccion();                // refresca el cuadro de origen/destino y el mapa
+    std::string motivoSinRuta(const ResultadoRuta& ruta) const;  // explicación cuando no hay ruta
 
     Grafo& grafo_;
     MapaGrafo* mapa_;
@@ -79,5 +78,5 @@ private:
 
     int origen_ = -1;
     int destino_ = -1;
-    std::vector<int> marcadas_;  ///< Aristas elegidas para cerrar.
+    std::vector<int> marcadas_;  // aristas elegidas para cerrar
 };
