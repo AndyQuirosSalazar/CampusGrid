@@ -1,7 +1,5 @@
-/**
- * @file CargadorCSV.h
- * @brief Lectura y validación de vertices.csv y aristas.csv.
- */
+// CargadorCSV.h
+// Construye el Grafo a partir de vertices.csv y aristas.csv, validando cada fila.
 #pragma once
 
 #include <string>
@@ -9,30 +7,20 @@
 
 #include "modelo/Grafo.h"
 
-/**
- * @class CargadorCSV
- * @brief Construye un Grafo a partir de los dos archivos CSV del enunciado.
- *
- * Formato esperado (el orden de las columnas puede variar, los nombres no):
- * - vertices.csv: id,name,x,y,type,priority
- * - aristas.csv:  u,v,length,speed_limit,oneway,can_close
- *
- * Política de errores:
- * - Si un archivo no abre o le falta una columna obligatoria, la carga falla.
- * - Una fila inválida se descarta y se reporta con su número de línea;
- *   las demás filas se cargan igual (robustez ante datos sucios).
- */
+// Formato esperado (el orden de las columnas puede variar, los nombres no):
+//   vertices.csv: id,name,x,y,type,priority
+//   aristas.csv:  u,v,length,speed_limit,oneway,can_close
+//
+// Manejo de errores:
+//  - Si un archivo no abre o le falta una columna obligatoria, la carga falla.
+//  - Si una fila está mala, se descarta y se anota el motivo con su número de línea;
+//    las demás filas se cargan igual.
 class CargadorCSV {
 public:
-    /**
-     * @brief Carga ambos archivos en un grafo nuevo.
-     * @param rutaVertices Ruta de vertices.csv.
-     * @param rutaAristas  Ruta de aristas.csv.
-     * @param grafo        Grafo destino; se reemplaza por completo.
-     * @param errores      Recibe un mensaje por cada problema encontrado.
-     * @return true si ambos archivos se pudieron leer (aunque se hayan
-     *         descartado filas); false si la carga no fue posible.
-     */
+    // Carga ambos archivos en "grafo" (que se reemplaza por completo).
+    // "errores" recibe un mensaje por cada problema encontrado.
+    // Devuelve true si los dos archivos se pudieron leer (aunque se hayan
+    // descartado filas) y false si la carga no fue posible.
     static bool cargar(const std::string& rutaVertices,
                        const std::string& rutaAristas,
                        Grafo& grafo,

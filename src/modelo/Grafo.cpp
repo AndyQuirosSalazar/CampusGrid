@@ -1,11 +1,9 @@
-/**
- * @file Grafo.cpp
- * @brief Implementación del grafo de infraestructura.
- */
+// Grafo.cpp
+// Implementación del grafo de infraestructura.
 #include "modelo/Grafo.h"
 
 int Grafo::agregarVertice(const Vertice& vertice) {
-    // Ids repetidos romperían la traducción id -> índice que usan las aristas.
+    // Un id repetido rompería la traducción id -> índice que usan las aristas.
     if (indicePorId_.count(vertice.id)) return -1;
 
     int indice = cantidadVertices();
@@ -24,7 +22,7 @@ int Grafo::agregarArista(const Arista& arista) {
     int indice = cantidadAristas();
     aristas_.push_back(arista);
 
-    // u -> v siempre se puede recorrer; v -> u solo si no es de una vía.
+    // De u hacia v siempre se puede pasar; de v hacia u solo si no es de una vía.
     adyacencia_[arista.u].push_back({arista.v, indice, true});
     adyacencia_[arista.v].push_back({arista.u, indice, !arista.unaVia});
     return indice;
