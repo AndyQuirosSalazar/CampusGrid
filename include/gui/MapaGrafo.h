@@ -19,6 +19,9 @@
  * El mapa no ejecuta algoritmos: la ventana le pasa índices de aristas y
  * vértices a resaltar. Los clics se reportan con los callbacks alClicNodo
  * y alClicArista según el modo activo.
+ *
+ * Navegación: rueda del ratón = acercar/alejar (centrado en el cursor),
+ * arrastrar con clic izquierdo = mover el mapa, clic derecho = vista inicial.
  */
 class MapaGrafo : public Fl_Widget {
 public:
@@ -42,6 +45,9 @@ public:
 
     /// Quita ruta, alternativa, MST, puentes y destacados (no los cierres).
     void limpiarCapas();
+
+    /// Vuelve a mostrar la red completa (zoom 1, sin desplazamiento).
+    void restablecerVista();
 
     /// Se llama con el índice del vértice clicado (modo Ruta).
     std::function<void(int)> alClicNodo;
@@ -69,6 +75,12 @@ private:
 
     double minX_ = 0, minY_ = 0, escala_ = 1, desX_ = 0, desY_ = 0;
     int anchoCalculado_ = -1, altoCalculado_ = -1;  ///< Tamaño para el que vale la escala.
+
+    // Vista: pantalla = posición base * zoom_ + desplazamiento (pan).
+    double zoom_ = 1.0, panX_ = 0.0, panY_ = 0.0;
+    int clicX_ = 0, clicY_ = 0;            ///< Dónde se presionó el botón.
+    double panInicioX_ = 0, panInicioY_ = 0;
+    bool arrastrando_ = false;              ///< true si el clic se convirtió en arrastre.
 
     std::vector<int> ruta_, alternativa_, mst_, puentes_, marcadas_, destacados_;
     int origen_ = -1, destino_ = -1;

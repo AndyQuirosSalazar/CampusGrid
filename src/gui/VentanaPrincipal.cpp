@@ -26,8 +26,8 @@
 namespace {
 
 const int kMargen = 8;
-const int kAnchoPanel = 290;
-const int kAltoTexto = 190;
+const int kAnchoPanel = 260;
+const int kAltoTexto = 150;
 const int kAltoFila = 28;
 
 /// Etiqueta de sección en el panel.
@@ -51,7 +51,7 @@ Fl_Button* boton(int x, int y, int w, const char* texto, VentanaPrincipal* venta
 
 VentanaPrincipal::VentanaPrincipal(Grafo& grafo, const std::vector<std::string>& erroresCarga)
     // Fl::w()/Fl::h() = área útil de la pantalla; se resta espacio para bordes y barra de título.
-    : Fl_Double_Window(std::min(1280, Fl::w() - 40), std::min(800, Fl::h() - 50),
+    : Fl_Double_Window(Fl::w() - 40, Fl::h() - 50,
                        "CampusGrid - Rutas de inspección y puntos críticos"),
       grafo_(grafo) {
     const int W = w(), H = h();
@@ -80,12 +80,12 @@ VentanaPrincipal::VentanaPrincipal(Grafo& grafo, const std::vector<std::string>&
 
     titulo(px, y, pw, "Modo de clic en el mapa");
     y += 22;
-    modoRuta_ = new Fl_Round_Button(px, y, pw, 22, "Seleccionar ruta (origen, destino)");
+    modoRuta_ = new Fl_Round_Button(px, y, pw, 22, "Seleccionar ruta");
     modoRuta_->type(FL_RADIO_BUTTON);
     modoRuta_->value(1);
     modoRuta_->callback([](Fl_Widget*, void* d) { static_cast<VentanaPrincipal*>(d)->setModoCierre(false); }, this);
     y += 22;
-    modoCierre_ = new Fl_Round_Button(px, y, pw, 22, "Cerrar aristas (marcar / desmarcar)");
+    modoCierre_ = new Fl_Round_Button(px, y, pw, 22, "Cerrar aristas");
     modoCierre_->type(FL_RADIO_BUTTON);
     modoCierre_->callback([](Fl_Widget*, void* d) { static_cast<VentanaPrincipal*>(d)->setModoCierre(true); }, this);
     y += 26;

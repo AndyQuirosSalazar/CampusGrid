@@ -6,16 +6,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 #include <FL/Fl.H>
+#include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
 
 namespace {
 
 const int kMargen = 25;        ///< Píxeles libres alrededor del grafo.
 const int kRadioNodo = 4;
-const int kToleranciaNodo = 10;   ///< Distancia máxima (px) para aceptar un clic en un nodo.
+const int kToleranciaNodo = 12;   ///< Distancia máxima (px) para aceptar un clic en un nodo.
 const int kToleranciaArista = 6;  ///< Ídem para aristas.
 
 /// Color de relleno según el tipo del vértice.
@@ -42,7 +44,7 @@ MapaGrafo::MapaGrafo(int x, int y, int w, int h) : Fl_Widget(x, y, w, h) {}
 void MapaGrafo::setGrafo(const Grafo* grafo) {
     grafo_ = grafo;
     anchoCalculado_ = -1;  // fuerza recalcular la escala
-    redraw();
+    restablecerVista();
 }
 
 void MapaGrafo::setOrigenDestino(int origen, int destino) {
@@ -79,10 +81,20 @@ void MapaGrafo::calcularEscala() {
     desY_ = (h() - alto * escala_) / 2;
 }
 
-double MapaGrafo::pantallaX(double x) const { return this->x() + desX_ + (x - minX_) * escala_; }
+double MapaGrafo::pantallaX(double x) const {
+    return this->x() + panX_ + (desX_ + (x - minX_) * escala_) * zoom_;
+}
 
 // El eje y del CSV crece hacia arriba y el de la pantalla hacia abajo.
-double MapaGrafo::pantallaY(double y) const { return this->y() + h() - desY_ - (y - minY_) * escala_; }
+double MapaGrafo::pantallaY(double y) const {
+    return this->y() + panY_ + (h() - desY_ - (y - minY_) * escala_) * zoom_;
+}
+
+void MapaGrafo::restablecerVista() {
+    zoom_ = 1.0;
+    panX_ = panY_ = 0.0;
+    redraw();
+}
 
 void MapaGrafo::dibujarAristas(const std::vector<int>& aristas, Fl_Color color, int grosor, int estilo) {
     fl_color(color);
@@ -119,11 +131,12 @@ void MapaGrafo::draw() {
     dibujarAristas(marcadas_, fl_rgb_color(239, 41, 41), 3, FL_SOLID);
     dibujarAristas(cerradas, fl_rgb_color(164, 0, 0), 3, FL_DOT);
 
-    // 3. Vértices coloreados por tipo.
+    // 3. Vértices coloreados por tipo; crecen un poco al acercar (hasta el doble).
+    int radio = static_cast<int>(std::min(2.0 * kRadioNodo, kRadioNodo * std::sqrt(zoom_)));
     for (const Vertice& v : grafo_->vertices()) {
         int px = static_cast<int>(pantallaX(v.x)), py = static_cast<int>(pantallaY(v.y));
         fl_color(colorTipo(v.tipo));
-        fl_pie(px - kRadioNodo, py - kRadioNodo, 2 * kRadioNodo, 2 * kRadioNodo, 0, 360);
+        fl_pie(px - radio, py - radio, 2 * radio, 2 * radio, 0, 360);
     }
 
     // Una X en el centro de cada arista cerrada o marcada: las aristas cortas quedan tapadas por los nodos.
@@ -184,11 +197,13 @@ void MapaGrafo::dibujarLeyenda() {
         {"puente", fl_rgb_color(117, 80, 123), true},
         {"cierre", fl_rgb_color(239, 41, 41), true},
     };
-    int bx = x() + 8, by = y() + 8, alto = 9 * 15 + 8;
+    const char* ayuda[] = {"Rueda: acercar / alejar", "Arrastrar: mover mapa", "Clic derecho: vista inicial"};  // alejar del todo = red completa
+    int ancho = 160, alto = 12 * 15 + 14;
+    int bx = x() + w() - ancho - 8, by = y() + 8;  // esquina superior derecha
     fl_color(fl_rgb_color(250, 250, 250));
-    fl_rectf(bx, by, 138, alto);
+    fl_rectf(bx, by, ancho, alto);
     fl_color(FL_DARK3);
-    fl_rect(bx, by, 138, alto);
+    fl_rect(bx, by, ancho, alto);
 
     fl_font(FL_HELVETICA, 11);
     int fy = by + 12;
@@ -205,20 +220,76 @@ void MapaGrafo::dibujarLeyenda() {
         fl_draw(it.texto, bx + 28, fy);
         fy += 15;
     }
+    fy += 6;
+    fl_color(fl_rgb_color(80, 80, 80));
+    for (const char* linea : ayuda) {
+        fl_draw(linea, bx + 6, fy);
+        fy += 15;
+    }
 }
 
 int MapaGrafo::handle(int evento) {
-    if (evento != FL_PUSH || !grafo_ || Fl::event_button() != FL_LEFT_MOUSE)
-        return Fl_Widget::handle(evento);
+    if (!grafo_) return Fl_Widget::handle(evento);
 
-    if (modo_ == Modo::Ruta) {
-        int v = nodoCercano(Fl::event_x(), Fl::event_y());
-        if (v >= 0 && alClicNodo) alClicNodo(v);
-    } else {
-        int e = aristaCercana(Fl::event_x(), Fl::event_y());
-        if (e >= 0 && alClicArista) alClicArista(e);
+    switch (evento) {
+    // Aceptar ENTER/MOVE hace que FLTK nos envíe la rueda del ratón.
+    case FL_ENTER:
+    case FL_MOVE:
+    case FL_LEAVE:
+        return 1;
+
+    case FL_MOUSEWHEEL: {
+        double factor = Fl::event_dy() < 0 ? 1.25 : 1.0 / 1.25;
+        double nuevo = std::max(1.0, std::min(20.0, zoom_ * factor));
+        // Mantener fijo el punto que está bajo el cursor. Se pide la posición real del
+        // cursor porque en Windows FLTK no actualiza event_x() con la rueda.
+        int gx, gy;
+        Fl::get_mouse(gx, gy);
+        double mx = gx - window()->x_root() - x(), my = gy - window()->y_root() - y();
+        panX_ = mx - (mx - panX_) * nuevo / zoom_;
+        panY_ = my - (my - panY_) * nuevo / zoom_;
+        zoom_ = nuevo;
+        if (zoom_ == 1.0) panX_ = panY_ = 0.0;  // al alejar del todo, volver a centrar
+        redraw();
+        return 1;
     }
-    return 1;
+
+    case FL_PUSH:
+        if (Fl::event_button() == FL_RIGHT_MOUSE) {
+            restablecerVista();
+            return 1;
+        }
+        if (Fl::event_button() != FL_LEFT_MOUSE) return 1;
+        clicX_ = Fl::event_x();
+        clicY_ = Fl::event_y();
+        panInicioX_ = panX_;
+        panInicioY_ = panY_;
+        arrastrando_ = false;
+        return 1;
+
+    case FL_DRAG:
+        // Pocos píxeles de tolerancia para que un clic con temblor no se vuelva arrastre.
+        if (std::abs(Fl::event_x() - clicX_) + std::abs(Fl::event_y() - clicY_) > 4) arrastrando_ = true;
+        if (arrastrando_) {
+            panX_ = panInicioX_ + (Fl::event_x() - clicX_);
+            panY_ = panInicioY_ + (Fl::event_y() - clicY_);
+            redraw();
+        }
+        return 1;
+
+    case FL_RELEASE:
+        if (Fl::event_button() != FL_LEFT_MOUSE || arrastrando_) return 1;
+        // Fue un clic (sin arrastre): seleccionar según el modo.
+        if (modo_ == Modo::Ruta) {
+            int v = nodoCercano(clicX_, clicY_);
+            if (v >= 0 && alClicNodo) alClicNodo(v);
+        } else {
+            int e = aristaCercana(clicX_, clicY_);
+            if (e >= 0 && alClicArista) alClicArista(e);
+        }
+        return 1;
+    }
+    return Fl_Widget::handle(evento);
 }
 
 int MapaGrafo::nodoCercano(int px, int py) const {
