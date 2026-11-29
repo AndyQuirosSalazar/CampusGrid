@@ -1,4 +1,6 @@
-// Prueba rápida del modelo: g++ -std=c++17 -Iinclude tests/test_modelo.cpp src/modelo/Grafo.cpp -o test_modelo
+// test_modelo.cpp
+// Pruebas del grafo: ids repetidos, aristas de una vía, extremos inexistentes y cierres.
+// Se ejecuta con: ctest --test-dir build
 #include <cassert>
 #include <cstdio>
 #include "modelo/Grafo.h"

@@ -1,5 +1,7 @@
-// Prueba de conectividad: g++ -std=c++17 -Iinclude tests/test_conectividad.cpp src/algoritmos/Conectividad.cpp src/io/CargadorCSV.cpp src/modelo/Grafo.cpp -o test_conectividad
-// Uso opcional: test_conectividad vertices.csv aristas.csv  -> verifica Tarjan contra fuerza bruta con los datos reales.
+// test_conectividad.cpp
+// Pruebas de BFS, DFS y Tarjan. Compara Tarjan con una fuerza bruta (quitar cada
+// arista y cada vértice y contar componentes). Se ejecuta con: ctest --test-dir build
+// Si recibe vertices.csv y aristas.csv, repite la comparación con los datos reales.
 #include <cassert>
 #include <cstdio>
 #include <string>

@@ -1,9 +1,13 @@
-// Prueba de Dijkstra, A* y ruta alternativa:
-// g++ -std=c++17 -Iinclude tests/test_ruteo.cpp src/algoritmos/Ruteo.cpp src/algoritmos/Conectividad.cpp src/modelo/Grafo.cpp -o test_ruteo
+// test_ruteo.cpp
+// Pruebas de Dijkstra, A*, ruta alternativa, simulación de cierres y vías de un sentido.
+// Se ejecuta con: ctest --test-dir build
+// Si recibe vertices.csv y aristas.csv, compara A* con Dijkstra en muchos pares de nodos reales.
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 #include "algoritmos/Ruteo.h"
+#include "io/CargadorCSV.h"
+#include "reportes/ReportesRuta.h"
 
 static int arista(Grafo& grafo, int u, int v, double longitud,
                   double velocidad = 1.0, bool unaVia = false,
@@ -18,7 +22,7 @@ static int arista(Grafo& grafo, int u, int v, double longitud,
     return grafo.agregarArista(a);
 }
 
-int main() {
+int main(int argc, char** argv) {
     Grafo g;
     for (int i = 0; i < 5; ++i)
         g.agregarVertice({std::to_string(i), "", static_cast<double>(i), 0, "", ""});
@@ -44,7 +48,7 @@ int main() {
     for (int e : r.alternativa.aristas)
         assert(e != r.aristaEvitada);
     std::string textoAlternativa =
-        Ruteo::textoAlternativa(g, r, Criterio::Distancia);
+        ReportesRuta::textoAlternativa(g, r, Criterio::Distancia);
     assert(textoAlternativa.find("RUTA OPTIMA") != std::string::npos);
     assert(textoAlternativa.find("RUTA ALTERNATIVA") != std::string::npos);
     assert(textoAlternativa.find("Delta tiempo") != std::string::npos);
@@ -60,7 +64,7 @@ int main() {
     assert(std::fabs(cierre.deltaLongitud - 1.0) < 1e-9);
     assert(std::fabs(cierre.deltaTiempo - 1.0) < 1e-9);
     std::string textoCierre =
-        Ruteo::textoCierre(g, cierre, Criterio::Distancia);
+        ReportesRuta::textoCierre(g, cierre, Criterio::Distancia);
     assert(textoCierre.find("Delta costo") != std::string::npos);
     assert(textoCierre.find("Delta longitud") != std::string::npos);
     assert(textoCierre.find("Delta tiempo") != std::string::npos);
@@ -114,4 +118,21 @@ int main() {
                            Criterio::Tiempo).costo);
 
     std::puts("test_ruteo OK");
+
+    if (argc == 3) {
+        Grafo real;
+        std::vector<std::string> errores;
+        assert(CargadorCSV::cargar(argv[1], argv[2], real, errores));
+        int pares = 0;
+        for (Criterio c : {Criterio::Tiempo, Criterio::Distancia})
+            for (int s = 0; s < real.cantidadVertices(); s += 7)
+                for (int t = 0; t < real.cantidadVertices(); t += 3) {
+                    ResultadoRuta d = Ruteo::dijkstra(real, s, t, c);
+                    ResultadoRuta a = Ruteo::aEstrella(real, s, t, c);
+                    assert(d.encontrada == a.encontrada);
+                    assert(!d.encontrada || std::fabs(d.costo - a.costo) < 1e-6);
+                    ++pares;
+                }
+        std::printf("datos reales: A* da el mismo costo que Dijkstra en %d pares\n", pares);
+    }
 }

@@ -1,5 +1,7 @@
-// Prueba de reportes: g++ -std=c++17 -Iinclude tests/test_reportes.cpp src/reportes/Reportes.cpp src/algoritmos/Conectividad.cpp src/algoritmos/Kruskal.cpp src/algoritmos/UnionFind.cpp src/io/CargadorCSV.cpp src/modelo/Grafo.cpp -o test_reportes
-// Uso opcional: test_reportes vertices.csv aristas.csv  -> imprime los reportes con los datos reales.
+// test_reportes.cpp
+// Pruebas del top-k de vértices y puentes críticos y del texto de conectividad.
+// Se ejecuta con: ctest --test-dir build
+// Si recibe vertices.csv y aristas.csv, imprime los reportes con los datos reales.
 #include <cassert>
 #include <cstdio>
 #include <string>

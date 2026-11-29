@@ -1,13 +1,25 @@
-// Prueba del cargador: g++ -std=c++17 -Iinclude tests/test_io.cpp src/io/CargadorCSV.cpp src/modelo/Grafo.cpp -o test_io
-// Uso opcional: test_io vertices.csv aristas.csv  -> además carga esos archivos y muestra el resumen.
+// test_io.cpp
+// Pruebas de la lectura de CSV: filas malas, columnas en otro orden, saltos de línea
+// de Windows, columnas faltantes y archivos inexistentes. Se ejecuta con: ctest --test-dir build
+// Si recibe vertices.csv y aristas.csv, además los carga y muestra el resumen.
 #include <cassert>
 #include <cstdio>
 #include <fstream>
 #include "io/CargadorCSV.h"
+#include "io/UtilidadesCSV.h"
 
 static void escribir(const char* ruta, const char* contenido) { std::ofstream(ruta) << contenido; }
 
 int main(int argc, char** argv) {
+    // Utilidades sueltas.
+    assert((csv::dividir(" a , b ,") == std::vector<std::string>{"a", "b", ""}));
+    double numero;
+    assert(csv::aNumero("12.5", numero) && numero == 12.5);
+    assert(!csv::aNumero("12abc", numero) && !csv::aNumero("", numero));
+    bool valor;
+    assert(csv::aBooleano("TRUE", valor) && valor && csv::aBooleano("0", valor) && !valor);
+    assert(!csv::aBooleano("quizas", valor));
+
     // Columnas en otro orden, CRLF, una fila mala de cada tipo.
     escribir("t_vert.csv",
         "id,name,x,y,type,priority\r\n"

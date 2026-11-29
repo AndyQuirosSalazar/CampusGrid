@@ -1,5 +1,7 @@
-// Prueba de Kruskal: g++ -std=c++17 -Iinclude tests/test_kruskal.cpp src/algoritmos/Kruskal.cpp src/algoritmos/UnionFind.cpp src/io/CargadorCSV.cpp src/modelo/Grafo.cpp -o test_kruskal
-// Uso opcional: test_kruskal vertices.csv aristas.csv  -> compara con Prim usando los datos reales.
+// test_kruskal.cpp
+// Pruebas de Union-Find y Kruskal. El costo del MST se compara con Prim, que es un
+// algoritmo distinto. Se ejecuta con: ctest --test-dir build
+// Si recibe vertices.csv y aristas.csv, repite la comparación con los datos reales.
 #include <cassert>
 #include <cmath>
 #include <cstdio>
