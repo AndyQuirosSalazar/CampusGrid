@@ -1,7 +1,6 @@
-/**
- * @file Reportes.h
- * @brief Reportes de elementos críticos y del MST.
- */
+// Reportes.h
+// Reportes sobre la red completa: elementos críticos, conectividad y MST.
+// (Los reportes de rutas y cierres están en ReportesRuta.h.)
 #pragma once
 
 #include <string>
@@ -10,47 +9,39 @@
 #include "algoritmos/Kruskal.h"
 #include "modelo/Grafo.h"
 
-/// Vértice ordenado por su importancia en la red.
+// Un vértice con su grado, para el top-k de vértices críticos.
 struct VerticeCritico {
-    int vertice;          ///< Índice del vértice.
-    int grado;            ///< Aristas habilitadas que lo tocan.
-    bool esArticulacion;  ///< true si su falla desconecta la red (Tarjan).
+    int vertice;          // índice del vértice
+    int grado;            // cantidad de aristas abiertas que lo tocan
+    bool esArticulacion;  // true si su falla desconecta la red (Tarjan)
 };
 
-/// Puente ordenado por cuánto desconecta.
+// Un puente con el tamaño de las dos partes que separa, para el top-k de puentes.
 struct PuenteCritico {
-    int arista;       ///< Índice de la arista puente.
-    int ladoMenor;    ///< Vértices que quedan aislados del resto al cerrarlo.
-    int ladoMayor;    ///< Vértices del otro lado.
+    int arista;     // índice de la arista puente
+    int ladoMenor;  // vértices que quedan aislados del resto si se cierra
+    int ladoMayor;  // vértices del otro lado
 };
 
-/**
- * @class Reportes
- * @brief Calcula y da formato de texto a los reportes que pide el enunciado.
- *
- * Las funciones top* devuelven datos (para dibujarlos en la interfaz);
- * las funciones texto* devuelven el reporte listo para mostrar.
- */
+// Las funciones top* devuelven datos (la interfaz los usa para resaltar el mapa);
+// las funciones texto* devuelven el reporte listo para mostrar.
 class Reportes {
 public:
-    /**
-     * @brief Los k vértices de mayor grado.
-     * Empates: primero los que son articulación, luego por id.
-     */
+    // Los k vértices con más conexiones.
+    // En caso de empate van primero los que son punto de articulación, luego por id.
     static std::vector<VerticeCritico> topVertices(const Grafo& grafo, int k);
 
-    /**
-     * @brief Los k puentes que dejan aislada la parte más grande de la red.
-     *
-     * Para cada puente (Tarjan) se cierra temporalmente y se miden las dos
-     * componentes que genera; se ordena por el lado menor, porque esos son
-     * los vértices que pierden el acceso.
-     */
+    // Los k puentes que dejan aislada la parte más grande de la red.
+    // Cada puente se cierra en una copia del grafo y se miden las dos partes que
+    // quedan; se ordena por la parte menor, porque esos son los vértices que pierden el acceso.
     static std::vector<PuenteCritico> topPuentes(const Grafo& grafo, int k);
 
-    /// Reporte de texto con el top-k de vértices y de puentes.
+    // Texto con el top-k de vértices y de puentes.
     static std::string textoCriticos(const Grafo& grafo, int k);
 
-    /// Resumen del MST: costo, % de ahorro frente a la red completa y lista de aristas.
+    // Texto con las componentes (por BFS y por DFS), los puentes y los puntos de articulación.
+    static std::string textoConectividad(const Grafo& grafo);
+
+    // Texto con el resumen del MST: costo, % de ahorro frente a la red completa y lista de aristas.
     static std::string textoMST(const Grafo& grafo, const ResultadoMST& mst, Criterio criterio);
 };

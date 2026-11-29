@@ -1,7 +1,5 @@
-/**
- * @file Kruskal.cpp
- * @brief Implementación del algoritmo de Kruskal.
- */
+// Kruskal.cpp
+// Implementación del algoritmo de Kruskal.
 #include "algoritmos/Kruskal.h"
 
 #include <algorithm>
@@ -20,14 +18,15 @@ ResultadoMST Kruskal::calcular(const Grafo& grafo, Criterio criterio) {
         resultado.costoRed += aristas[i].peso(criterio);
     }
 
-    // stable_sort: con pesos iguales se respeta el orden del archivo, así el resultado es reproducible.
+    // stable_sort: si dos aristas pesan lo mismo se respeta el orden del archivo,
+    // así el resultado siempre sale igual.
     std::stable_sort(orden.begin(), orden.end(), [&](int a, int b) {
         return aristas[a].peso(criterio) < aristas[b].peso(criterio);
     });
 
-    UnionFind conjuntos(grafo.cantidadVertices());
+    UnionFind grupos(grafo.cantidadVertices());
     for (int i : orden) {
-        if (conjuntos.unir(aristas[i].u, aristas[i].v)) {
+        if (grupos.unir(aristas[i].u, aristas[i].v)) {
             resultado.aristas.push_back(i);
             resultado.costoTotal += aristas[i].peso(criterio);
         }

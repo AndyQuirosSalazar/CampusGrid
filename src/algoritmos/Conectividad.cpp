@@ -1,7 +1,5 @@
-/**
- * @file Conectividad.cpp
- * @brief Implementación de BFS, DFS y Tarjan.
- */
+// Conectividad.cpp
+// Implementación de BFS, DFS y Tarjan.
 #include "algoritmos/Conectividad.h"
 
 #include <algorithm>
@@ -17,7 +15,7 @@ std::vector<std::vector<int>> Conectividad::componentesBFS(const Grafo& grafo) {
     for (int inicio = 0; inicio < n; ++inicio) {
         if (visitado[inicio]) continue;
 
-        // Cada vértice no visitado abre una componente nueva.
+        // Cada vértice todavía no visitado empieza una componente nueva.
         componentes.emplace_back();
         std::queue<int> cola;
         cola.push(inicio);
@@ -47,14 +45,14 @@ std::vector<std::vector<int>> Conectividad::componentesDFS(const Grafo& grafo) {
         if (visitado[inicio]) continue;
 
         componentes.emplace_back();
-        // Pila explícita en lugar de recursión: no hay riesgo de desbordar la pila con grafos grandes.
+        // Pila explícita en lugar de recursión: así un grafo grande no desborda la pila del programa.
         std::stack<int> pila;
         pila.push(inicio);
 
         while (!pila.empty()) {
             int u = pila.top();
             pila.pop();
-            if (visitado[u]) continue;  // pudo entrar a la pila más de una vez
+            if (visitado[u]) continue;  // un vértice puede entrar varias veces a la pila
             visitado[u] = true;
             componentes.back().push_back(u);
 
@@ -73,20 +71,21 @@ bool Conectividad::esConexo(const Grafo& grafo) {
 
 ResultadoTarjan Conectividad::tarjan(const Grafo& grafo) {
     int n = grafo.cantidadVertices();
-    std::vector<int> disc(n, -1);  // -1 = aún no descubierto
+    std::vector<int> disc(n, -1);  // -1 = todavía no descubierto
     std::vector<int> low(n, 0);
     std::vector<bool> esArticulacion(n, false);
     ResultadoTarjan resultado;
     int reloj = 0;
 
-    // shortcut: DFS recursivo (profundidad máx. = V); suficiente para cientos/miles de nodos, pasar a pila explícita si V crece a ~100k.
+    // DFS recursivo: la profundidad máxima es la cantidad de vértices, suficiente
+    // para redes de cientos o miles de nodos como las del proyecto.
     std::function<void(int, int)> dfs = [&](int u, int aristaPadre) {
         disc[u] = low[u] = reloj++;
         int hijos = 0;
 
         for (const Adyacente& ady : grafo.adyacentes(u)) {
-            // Se compara por índice de arista (no por vértice padre) para que
-            // dos aristas paralelas entre u y v no se confundan con la misma.
+            // Se salta la arista por la que se llegó comparando su índice (no el vértice
+            // padre): así dos aristas paralelas entre u y v no se confunden.
             if (ady.arista == aristaPadre || !grafo.aristas()[ady.arista].habilitada) continue;
             int v = ady.vecino;
 
@@ -98,11 +97,11 @@ ResultadoTarjan Conectividad::tarjan(const Grafo& grafo) {
                 if (low[v] > disc[u]) resultado.puentes.push_back(ady.arista);
                 if (aristaPadre != -1 && low[v] >= disc[u]) esArticulacion[u] = true;
             } else {
-                // Arista de retroceso: v es un ancestro ya descubierto.
+                // Arista de retroceso: v es un antecesor que ya estaba descubierto.
                 low[u] = std::min(low[u], disc[v]);
             }
         }
-        // La raíz es articulación solo si el DFS tuvo que salir de ella 2+ veces.
+        // La raíz solo es articulación si el DFS tuvo que salir de ella 2 o más veces.
         if (aristaPadre == -1 && hijos >= 2) esArticulacion[u] = true;
     };
 

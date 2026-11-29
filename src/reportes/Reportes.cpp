@@ -1,7 +1,5 @@
-/**
- * @file Reportes.cpp
- * @brief Implementación de los reportes de críticos y MST.
- */
+// Reportes.cpp
+// Reportes de elementos críticos, conectividad y MST.
 #include "reportes/Reportes.h"
 
 #include <algorithm>
@@ -9,33 +7,29 @@
 #include <sstream>
 
 #include "algoritmos/Conectividad.h"
+#include "reportes/Formato.h"
 
 namespace {
 
-/// "N001 (Nodo 1)"
-std::string nombreVertice(const Grafo& grafo, int v) {
-    const Vertice& vx = grafo.vertices()[v];
-    return vx.id + " (" + vx.nombre + ")";
-}
-
-/// "N001 - N003"
-std::string nombreArista(const Grafo& grafo, int e) {
-    const Arista& a = grafo.aristas()[e];
-    return grafo.vertices()[a.u].id + " - " + grafo.vertices()[a.v].id;
+// Deja solo los primeros k elementos de la lista (k negativo cuenta como 0).
+template <typename T>
+void dejarPrimeros(std::vector<T>& lista, int k) {
+    if (k < 0) k = 0;
+    if (static_cast<int>(lista.size()) > k) lista.resize(k);
 }
 
 }  // namespace
 
 std::vector<VerticeCritico> Reportes::topVertices(const Grafo& grafo, int k) {
-    std::vector<bool> esArt(grafo.cantidadVertices(), false);
-    for (int v : Conectividad::tarjan(grafo).articulaciones) esArt[v] = true;
+    std::vector<bool> esArticulacion(grafo.cantidadVertices(), false);
+    for (int v : Conectividad::tarjan(grafo).articulaciones) esArticulacion[v] = true;
 
     std::vector<VerticeCritico> lista;
     for (int v = 0; v < grafo.cantidadVertices(); ++v) {
         int grado = 0;
         for (const Adyacente& ady : grafo.adyacentes(v))
             if (grafo.aristas()[ady.arista].habilitada) ++grado;
-        lista.push_back({v, grado, esArt[v]});
+        lista.push_back({v, grado, esArticulacion[v]});
     }
 
     std::sort(lista.begin(), lista.end(), [&](const VerticeCritico& a, const VerticeCritico& b) {
@@ -43,21 +37,21 @@ std::vector<VerticeCritico> Reportes::topVertices(const Grafo& grafo, int k) {
         if (a.esArticulacion != b.esArticulacion) return a.esArticulacion;
         return grafo.vertices()[a.vertice].id < grafo.vertices()[b.vertice].id;
     });
-    if (static_cast<int>(lista.size()) > k) lista.resize(std::max(k, 0));
+    dejarPrimeros(lista, k);
     return lista;
 }
 
 std::vector<PuenteCritico> Reportes::topPuentes(const Grafo& grafo, int k) {
     std::vector<PuenteCritico> lista;
-    Grafo copia = grafo;  // se cierran puentes sobre una copia para no tocar el original
+    Grafo copia = grafo;  // los puentes se cierran en una copia para no tocar el grafo original
 
     for (int e : Conectividad::tarjan(grafo).puentes) {
         copia.setHabilitada(e, false);
 
-        // Tamaño de la componente de cada extremo una vez cerrado el puente.
+        // Tamaño de la componente donde queda cada extremo con el puente cerrado.
         std::vector<int> tamanoDe(grafo.cantidadVertices(), 0);
-        for (const std::vector<int>& comp : Conectividad::componentesBFS(copia))
-            for (int v : comp) tamanoDe[v] = static_cast<int>(comp.size());
+        for (const std::vector<int>& componente : Conectividad::componentesBFS(copia))
+            for (int v : componente) tamanoDe[v] = static_cast<int>(componente.size());
 
         int a = tamanoDe[grafo.aristas()[e].u];
         int b = tamanoDe[grafo.aristas()[e].v];
@@ -70,7 +64,7 @@ std::vector<PuenteCritico> Reportes::topPuentes(const Grafo& grafo, int k) {
         if (a.ladoMenor != b.ladoMenor) return a.ladoMenor > b.ladoMenor;
         return a.arista < b.arista;
     });
-    if (static_cast<int>(lista.size()) > k) lista.resize(std::max(k, 0));
+    dejarPrimeros(lista, k);
     return lista;
 }
 
@@ -93,6 +87,33 @@ std::string Reportes::textoCriticos(const Grafo& grafo, int k) {
         out << "  " << pos++ << ". " << nombreArista(grafo, pc.arista)
             << "  separa " << pc.ladoMenor << " vertices de " << pc.ladoMayor << "\n";
     }
+    return out.str();
+}
+
+std::string Reportes::textoConectividad(const Grafo& grafo) {
+    std::vector<std::vector<int>> bfs = Conectividad::componentesBFS(grafo);
+    std::vector<std::vector<int>> dfs = Conectividad::componentesDFS(grafo);
+    ResultadoTarjan tarjan = Conectividad::tarjan(grafo);
+
+    std::ostringstream out;
+    out << "CONECTIVIDAD\n"
+        << "  Red conexa: " << (bfs.size() == 1 ? "si" : "no") << "\n"
+        << "  Componentes por BFS (anchura):     " << bfs.size() << "\n"
+        << "  Componentes por DFS (profundidad): " << dfs.size() << "\n";
+    for (size_t i = 0; i < bfs.size(); ++i) {
+        std::vector<int> componente = bfs[i];
+        std::sort(componente.begin(), componente.end());
+        // Basta con el primer y el último id para ubicar la componente.
+        out << "    Componente " << i + 1 << ": " << componente.size() << " vertices ("
+            << grafo.vertices()[componente.front()].id << " ... "
+            << grafo.vertices()[componente.back()].id << ")\n";
+    }
+
+    out << "\nTARJAN\n  Puentes (" << tarjan.puentes.size() << "):";
+    for (int e : tarjan.puentes) out << " " << nombreArista(grafo, e, "-");
+    out << "\n  Puntos de articulacion (" << tarjan.articulaciones.size() << "):";
+    for (int v : tarjan.articulaciones) out << " " << grafo.vertices()[v].id;
+    out << "\n";
     return out.str();
 }
 

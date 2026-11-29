@@ -1,33 +1,25 @@
-/**
- * @file UnionFind.h
- * @brief Conjuntos disjuntos (Union-Find) para detectar ciclos en Kruskal.
- */
+// UnionFind.h
+// Conjuntos disjuntos (Union-Find). Kruskal lo usa para saber si una arista formaría un ciclo.
 #pragma once
 
 #include <vector>
 
-/**
- * @class UnionFind
- * @brief Mantiene una partición de {0..n-1} en conjuntos disjuntos.
- *
- * Con compresión de caminos y unión por rango, cada operación cuesta
- * prácticamente O(1) amortizado.
- */
+// Mantiene los elementos 0..n-1 repartidos en grupos que no se tocan.
+// Al principio cada elemento es su propio grupo; unir() junta dos grupos.
+// Con compresión de caminos y unión por rango cada operación es casi O(1).
 class UnionFind {
 public:
-    /// Crea n conjuntos, uno por elemento.
+    // Crea n grupos, uno por elemento.
     explicit UnionFind(int n);
 
-    /// Representante del conjunto que contiene a x.
+    // Devuelve el representante del grupo donde está x.
     int encontrar(int x);
 
-    /**
-     * @brief Une los conjuntos de a y b.
-     * @return false si ya estaban en el mismo conjunto (la arista formaría un ciclo).
-     */
+    // Junta los grupos de a y b.
+    // Devuelve false si ya estaban en el mismo grupo (en Kruskal: la arista formaría un ciclo).
     bool unir(int a, int b);
 
 private:
-    std::vector<int> padre_;  ///< padre_[x] == x si x es representante.
-    std::vector<int> rango_;  ///< Cota de la altura del árbol de cada representante.
+    std::vector<int> padre_;  // padre_[x] == x cuando x es el representante de su grupo
+    std::vector<int> rango_;  // cota de la altura del árbol de cada representante
 };

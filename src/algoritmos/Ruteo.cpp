@@ -1,35 +1,35 @@
-/**
- * @file Ruteo.cpp
- * @brief Implementacion de Dijkstra, A* y ruta alternativa.
- */
+// Ruteo.cpp
+// Implementación de Dijkstra, A*, ruta alternativa y simulación de cierres.
+// Dijkstra y A* comparten la misma búsqueda: A* solo le suma una heurística.
 #include "algoritmos/Ruteo.h"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
-#include <iomanip>
 #include <limits>
 #include <queue>
-#include <sstream>
 #include <utility>
 
 #include "algoritmos/Conectividad.h"
 
 namespace {
 
-using Infinito = std::numeric_limits<double>;
+const double kInfinito = std::numeric_limits<double>::infinity();
 
+// Arma la ruta siguiendo los "padres" desde el destino hasta el origen.
+// padreNodo[v] y padreArista[v] dicen desde qué vértice y por cuál arista se llegó a v.
+// También suma la longitud y el tiempo; el costo lo pone quien llama.
 ResultadoRuta reconstruir(const Grafo& grafo, int origen, int destino,
                           const std::vector<int>& padreNodo,
                           const std::vector<int>& padreArista) {
     ResultadoRuta resultado;
+    // Sin padre (y distinto del origen) significa que la búsqueda nunca llegó al destino.
     if (destino < 0 || destino >= grafo.cantidadVertices() ||
-        padreNodo[destino] == -1 && destino != origen) {
+        (padreNodo[destino] == -1 && destino != origen)) {
         return resultado;
     }
 
     std::vector<int> nodos;
-    std::vector<int> aristas;
     for (int actual = destino; actual != -1; actual = padreNodo[actual]) {
         nodos.push_back(actual);
         if (actual == origen) break;
@@ -37,6 +37,7 @@ ResultadoRuta reconstruir(const Grafo& grafo, int origen, int destino,
     std::reverse(nodos.begin(), nodos.end());
     if (nodos.empty() || nodos.front() != origen) return resultado;
 
+    std::vector<int> aristas;
     for (size_t i = 1; i < nodos.size(); ++i) {
         int arista = padreArista[nodos[i]];
         if (arista < 0) return ResultadoRuta{};
@@ -50,64 +51,73 @@ ResultadoRuta reconstruir(const Grafo& grafo, int origen, int destino,
     return resultado;
 }
 
-bool adyacenciaValida(const Grafo& grafo, const Adyacente& adyacente,
-                      int aristaEvitada) {
+// true si se puede avanzar por esta entrada de adyacencia: respeta el sentido de
+// las vías de una dirección, no es la arista prohibida y no está cerrada.
+bool sePuedeAvanzar(const Grafo& grafo, const Adyacente& adyacente, int aristaEvitada) {
     if (!adyacente.permitido || adyacente.arista == aristaEvitada) return false;
     return grafo.aristas()[adyacente.arista].habilitada;
 }
 
-double escalaEuclidianaAdmisible(const Grafo& grafo, Criterio criterio) {
-    double escala = Infinito::infinity();
+// Factor que convierte distancia en línea recta (unidades del mapa) en un costo
+// que nunca supera el real: el menor valor de peso / distancia_recta entre todas
+// las aristas. Con este factor la heurística de A* nunca sobreestima, y por eso
+// A* devuelve el mismo costo óptimo que Dijkstra, sea por tiempo o por distancia.
+double escalaHeuristica(const Grafo& grafo, Criterio criterio) {
+    double escala = kInfinito;
     for (const Arista& arista : grafo.aristas()) {
         if (!arista.habilitada) continue;
         const Vertice& u = grafo.vertices()[arista.u];
         const Vertice& v = grafo.vertices()[arista.v];
         double distancia = std::hypot(u.x - v.x, u.y - v.y);
-        if (distancia > 0.0) {
-            escala = std::min(escala, arista.peso(criterio) / distancia);
-        }
+        if (distancia > 0.0) escala = std::min(escala, arista.peso(criterio) / distancia);
     }
     return std::isfinite(escala) ? escala : 0.0;
 }
 
-double heuristicaEuclidiana(const Grafo& grafo, int origen, int destino,
-                            double escala) {
-    const Vertice& a = grafo.vertices()[origen];
-    const Vertice& b = grafo.vertices()[destino];
-    return std::hypot(a.x - b.x, a.y - b.y) * escala;
-}
-
-} // namespace
-
-ResultadoRuta Ruteo::dijkstra(const Grafo& grafo, int origen, int destino,
-                              Criterio criterio) {
+// Búsqueda común de Dijkstra y A*.
+//  - escala = 0 -> la heurística vale 0 siempre y es Dijkstra puro.
+//  - escala > 0 -> A*: la cola se ordena por costo acumulado + distancia recta al destino * escala.
+// aristaEvitada (-1 = ninguna) se trata como si estuviera cerrada; la usa la ruta alternativa.
+ResultadoRuta buscar(const Grafo& grafo, int origen, int destino, Criterio criterio,
+                     int aristaEvitada, double escala) {
     int n = grafo.cantidadVertices();
     if (origen < 0 || destino < 0 || origen >= n || destino >= n) return {};
 
-    std::vector<double> distancia(n, Infinito::infinity());
+    // h(v): costo estimado que falta desde v hasta el destino.
+    const Vertice& meta = grafo.vertices()[destino];
+    auto h = [&](int v) {
+        const Vertice& p = grafo.vertices()[v];
+        return std::hypot(p.x - meta.x, p.y - meta.y) * escala;
+    };
+
+    std::vector<double> distancia(n, kInfinito);  // mejor costo conocido desde el origen
     std::vector<int> padreNodo(n, -1);
     std::vector<int> padreArista(n, -1);
     distancia[origen] = 0.0;
 
+    // Cola de prioridad de (prioridad, vértice); sale primero la prioridad menor.
     using Estado = std::pair<double, int>;
     std::priority_queue<Estado, std::vector<Estado>, std::greater<Estado>> cola;
-    cola.push({0.0, origen});
+    cola.push({h(origen), origen});
 
     while (!cola.empty()) {
-        auto [actualCosto, u] = cola.top();
+        auto [prioridad, u] = cola.top();
         cola.pop();
-        if (actualCosto != distancia[u]) continue;
+        // Entrada vieja: u se mejoró después de meterla en la cola, ya se procesó con un costo menor.
+        if (prioridad != distancia[u] + h(u)) continue;
+        // El primer momento en que el destino sale de la cola, su costo ya es el óptimo.
         if (u == destino) break;
 
+        // Relajación: si pasar por u mejora el costo conocido de v, se actualiza v.
         for (const Adyacente& adyacente : grafo.adyacentes(u)) {
-            if (!adyacenciaValida(grafo, adyacente, -1)) continue;
+            if (!sePuedeAvanzar(grafo, adyacente, aristaEvitada)) continue;
             int v = adyacente.vecino;
-            double costo = actualCosto + grafo.aristas()[adyacente.arista].peso(criterio);
+            double costo = distancia[u] + grafo.aristas()[adyacente.arista].peso(criterio);
             if (costo < distancia[v]) {
                 distancia[v] = costo;
                 padreNodo[v] = u;
                 padreArista[v] = adyacente.arista;
-                cola.push({costo, v});
+                cola.push({costo + h(v), v});
             }
         }
     }
@@ -117,239 +127,62 @@ ResultadoRuta Ruteo::dijkstra(const Grafo& grafo, int origen, int destino,
     return resultado;
 }
 
-ResultadoCierre Ruteo::simularCierres(Grafo& grafo, int origen, int destino,
-                                      Criterio criterio,
-                                      const std::vector<int>& aristas) {
-    ResultadoCierre resultado;
-    resultado.rutaAntes = dijkstra(grafo, origen, destino, criterio);
+}  // namespace
 
-    for (int indice : aristas) {
-        if (indice < 0 || indice >= grafo.cantidadAristas()) {
-            resultado.invalidas.push_back(indice);
-            continue;
-        }
-        const Arista& arista = grafo.aristas()[indice];
-        if (!arista.sePuedeCerrar) {
-            resultado.noCerrables.push_back(indice);
-            continue;
-        }
-        grafo.setHabilitada(indice, false);
-        resultado.cerradas.push_back(indice);
-    }
-
-    resultado.rutaDespues = dijkstra(grafo, origen, destino, criterio);
-    if (resultado.desvioCuantificado()) {
-        resultado.deltaCosto =
-            resultado.rutaDespues.costo - resultado.rutaAntes.costo;
-        resultado.deltaLongitud =
-            resultado.rutaDespues.longitud - resultado.rutaAntes.longitud;
-        resultado.deltaTiempo =
-            resultado.rutaDespues.tiempo - resultado.rutaAntes.tiempo;
-    }
-    return resultado;
+ResultadoRuta Ruteo::dijkstra(const Grafo& grafo, int origen, int destino, Criterio criterio) {
+    return buscar(grafo, origen, destino, criterio, -1, 0.0);
 }
 
-std::string Ruteo::textoCierre(const Grafo& grafo,
-                               const ResultadoCierre& cierre,
-                               Criterio criterio) {
-    std::ostringstream salida;
-    salida << std::fixed << std::setprecision(2);
-    salida << "SIMULACION DE CIERRES\n";
-
-    if (cierre.cerradas.empty()) {
-        salida << "  No se aplico ningun cierre valido.\n";
-    } else {
-        salida << "  Aristas cerradas:";
-        for (int e : cierre.cerradas) {
-            const Arista& arista = grafo.aristas()[e];
-            salida << " " << grafo.vertices()[arista.u].id << "-"
-                   << grafo.vertices()[arista.v].id;
-        }
-        salida << "\n";
-    }
-    if (!cierre.noCerrables.empty())
-        salida << "  Aristas no permitidas para cierre: " << cierre.noCerrables.size() << "\n";
-    if (!cierre.invalidas.empty())
-        salida << "  Indices invalidos: " << cierre.invalidas.size() << "\n";
-
-    salida << "\nRuta antes del cierre:\n";
-    salida << textoRuta(grafo, cierre.rutaAntes, criterio);
-    salida << "\nRuta despues del cierre:\n";
-    salida << textoRuta(grafo, cierre.rutaDespues, criterio);
-
-    if (cierre.desvioCuantificado()) {
-        salida << "\nDeltas (despues - antes):\n"
-               << "  Delta costo: " << cierre.deltaCosto << "\n"
-               << "  Delta longitud: " << cierre.deltaLongitud << "\n"
-               << "  Delta tiempo: " << cierre.deltaTiempo << "\n";
-    } else if (cierre.rutaAntes.encontrada && !cierre.rutaDespues.encontrada) {
-        salida << "\n  El cierre elimina toda ruta entre los nodos solicitados.\n";
-    }
-    return salida.str();
+ResultadoRuta Ruteo::aEstrella(const Grafo& grafo, int origen, int destino, Criterio criterio) {
+    return buscar(grafo, origen, destino, criterio, -1, escalaHeuristica(grafo, criterio));
 }
 
-ResultadoRuta Ruteo::aEstrella(const Grafo& grafo, int origen, int destino,
-                               Criterio criterio) {
-    int n = grafo.cantidadVertices();
-    if (origen < 0 || destino < 0 || origen >= n || destino >= n) return {};
-
-    std::vector<double> distancia(n, Infinito::infinity());
-    std::vector<int> padreNodo(n, -1);
-    std::vector<int> padreArista(n, -1);
-    const double escala = escalaEuclidianaAdmisible(grafo, criterio);
-    distancia[origen] = 0.0;
-
-    using Estado = std::pair<double, int>;
-    std::priority_queue<Estado, std::vector<Estado>, std::greater<Estado>> cola;
-    cola.push({heuristicaEuclidiana(grafo, origen, destino, escala), origen});
-
-    while (!cola.empty()) {
-        auto [estimado, u] = cola.top();
-        cola.pop();
-        double costoReal = distancia[u];
-        if (estimado != costoReal + heuristicaEuclidiana(grafo, u, destino, escala)) continue;
-        if (u == destino) break;
-
-        for (const Adyacente& adyacente : grafo.adyacentes(u)) {
-            if (!adyacenciaValida(grafo, adyacente, -1)) continue;
-            int v = adyacente.vecino;
-            double costo = costoReal + grafo.aristas()[adyacente.arista].peso(criterio);
-            if (costo < distancia[v]) {
-                distancia[v] = costo;
-                padreNodo[v] = u;
-                padreArista[v] = adyacente.arista;
-                double prioridad = costo +
-                    heuristicaEuclidiana(grafo, v, destino, escala);
-                cola.push({prioridad, v});
-            }
-        }
-    }
-
-    ResultadoRuta resultado = reconstruir(grafo, origen, destino, padreNodo, padreArista);
-    if (resultado.encontrada) resultado.costo = distancia[destino];
-    return resultado;
-}
-
-ResultadoAlternativa Ruteo::rutaAlternativa(const Grafo& grafo, int origen,
-                                            int destino, Criterio criterio) {
+ResultadoAlternativa Ruteo::rutaAlternativa(const Grafo& grafo, int origen, int destino,
+                                            Criterio criterio) {
     ResultadoAlternativa resultado;
     resultado.principal = dijkstra(grafo, origen, destino, criterio);
     if (!resultado.principal.encontrada) return resultado;
 
-    ResultadoTarjan tarjan = Conectividad::tarjan(grafo);
-    int aristaPuenteMasPesada = -1;
-    for (int arista : resultado.principal.aristas) {
-        if (std::find(tarjan.puentes.begin(), tarjan.puentes.end(), arista) !=
-            tarjan.puentes.end()) {
-            if (aristaPuenteMasPesada == -1 ||
-                grafo.aristas()[arista].peso(criterio) >
-                    grafo.aristas()[aristaPuenteMasPesada].peso(criterio)) {
-                aristaPuenteMasPesada = arista;
-            }
-        }
+    // 1. Elegir la arista más crítica de la ruta: el puente más pesado o,
+    //    si la ruta no usa puentes, la arista más pesada.
+    std::vector<int> puentes = Conectividad::tarjan(grafo).puentes;  // vienen ordenados
+    auto peso = [&](int e) { return grafo.aristas()[e].peso(criterio); };
+    int masPesada = -1, puenteMasPesado = -1;
+    for (int e : resultado.principal.aristas) {
+        if (masPesada == -1 || peso(e) > peso(masPesada)) masPesada = e;
+        bool esPuente = std::binary_search(puentes.begin(), puentes.end(), e);
+        if (esPuente && (puenteMasPesado == -1 || peso(e) > peso(puenteMasPesado)))
+            puenteMasPesado = e;
     }
+    resultado.aristaEvitada = puenteMasPesado != -1 ? puenteMasPesado : masPesada;
 
-    resultado.aristaEvitada = aristaPuenteMasPesada;
-    if (resultado.aristaEvitada == -1) {
-        for (int arista : resultado.principal.aristas) {
-            if (resultado.aristaEvitada == -1 ||
-                grafo.aristas()[arista].peso(criterio) >
-                    grafo.aristas()[resultado.aristaEvitada].peso(criterio)) {
-                resultado.aristaEvitada = arista;
-            }
-        }
-    }
-
-    int n = grafo.cantidadVertices();
-    std::vector<double> distancia(n, Infinito::infinity());
-    std::vector<int> padreNodo(n, -1);
-    std::vector<int> padreArista(n, -1);
-    distancia[origen] = 0.0;
-    using Estado = std::pair<double, int>;
-    std::priority_queue<Estado, std::vector<Estado>, std::greater<Estado>> cola;
-    cola.push({0.0, origen});
-
-    while (!cola.empty()) {
-        auto [actualCosto, u] = cola.top();
-        cola.pop();
-        if (actualCosto != distancia[u]) continue;
-        if (u == destino) break;
-        for (const Adyacente& adyacente : grafo.adyacentes(u)) {
-            if (!adyacenciaValida(grafo, adyacente, resultado.aristaEvitada)) continue;
-            int v = adyacente.vecino;
-            double costo = actualCosto +
-                grafo.aristas()[adyacente.arista].peso(criterio);
-            if (costo < distancia[v]) {
-                distancia[v] = costo;
-                padreNodo[v] = u;
-                padreArista[v] = adyacente.arista;
-                cola.push({costo, v});
-            }
-        }
-    }
-
-    resultado.alternativa =
-        reconstruir(grafo, origen, destino, padreNodo, padreArista);
-    if (resultado.alternativa.encontrada)
-        resultado.alternativa.costo = distancia[destino];
+    // 2. Repetir Dijkstra prohibiendo esa arista.
+    resultado.alternativa = buscar(grafo, origen, destino, criterio, resultado.aristaEvitada, 0.0);
     return resultado;
 }
 
-std::string Ruteo::textoRuta(const Grafo& grafo, const ResultadoRuta& ruta,
-                             Criterio criterio) {
-    std::ostringstream salida;
-    salida << std::fixed << std::setprecision(2);
-    if (!ruta.encontrada) {
-        salida << "No existe una ruta simple disponible.\n";
-        return salida.str();
+ResultadoCierre Ruteo::simularCierres(Grafo& grafo, int origen, int destino, Criterio criterio,
+                                      const std::vector<int>& aristas) {
+    ResultadoCierre resultado;
+    resultado.rutaAntes = dijkstra(grafo, origen, destino, criterio);
+
+    // Se cierran solo las aristas que existen y se pueden cerrar; las demás se reportan.
+    for (int indice : aristas) {
+        if (indice < 0 || indice >= grafo.cantidadAristas()) {
+            resultado.invalidas.push_back(indice);
+        } else if (!grafo.aristas()[indice].sePuedeCerrar) {
+            resultado.noCerrables.push_back(indice);
+        } else {
+            grafo.setHabilitada(indice, false);
+            resultado.cerradas.push_back(indice);
+        }
     }
 
-    salida << "Secuencia de nodos: ";
-    for (size_t i = 0; i < ruta.nodos.size(); ++i) {
-        if (i) salida << " -> ";
-        const Vertice& vertice = grafo.vertices()[ruta.nodos[i]];
-        salida << vertice.id;
+    resultado.rutaDespues = dijkstra(grafo, origen, destino, criterio);
+    if (resultado.desvioCuantificado()) {
+        resultado.deltaCosto = resultado.rutaDespues.costo - resultado.rutaAntes.costo;
+        resultado.deltaLongitud = resultado.rutaDespues.longitud - resultado.rutaAntes.longitud;
+        resultado.deltaTiempo = resultado.rutaDespues.tiempo - resultado.rutaAntes.tiempo;
     }
-    salida << "\nAristas recorridas:\n";
-    for (size_t i = 0; i < ruta.aristas.size(); ++i) {
-        int e = ruta.aristas[i];
-        const Arista& arista = grafo.aristas()[e];
-        salida << "  " << grafo.vertices()[ruta.nodos[i]].id << " -> "
-               << grafo.vertices()[ruta.nodos[i + 1]].id
-               << " [longitud " << arista.longitud
-               << ", tiempo " << arista.tiempo()
-               << ", costo " << arista.peso(criterio) << "]\n";
-    }
-    salida << "Costo total (" << (criterio == Criterio::Tiempo ? "tiempo" : "distancia")
-           << "): " << ruta.costo << "\n"
-           << "Longitud total: " << ruta.longitud << "\n"
-           << "Tiempo total: " << ruta.tiempo << "\n";
-    return salida.str();
-}
-
-std::string Ruteo::textoAlternativa(const Grafo& grafo,
-                                    const ResultadoAlternativa& rutas,
-                                    Criterio criterio) {
-    std::ostringstream salida;
-    salida << "RUTA OPTIMA\n" << textoRuta(grafo, rutas.principal, criterio);
-    salida << "\nRUTA ALTERNATIVA\n";
-    if (rutas.aristaEvitada >= 0 &&
-        rutas.aristaEvitada < grafo.cantidadAristas()) {
-        const Arista& arista = grafo.aristas()[rutas.aristaEvitada];
-        salida << "Arista critica evitada: "
-               << grafo.vertices()[arista.u].id << " - "
-               << grafo.vertices()[arista.v].id << "\n";
-    }
-    salida << textoRuta(grafo, rutas.alternativa, criterio);
-    if (rutas.principal.encontrada && rutas.alternativa.encontrada) {
-        salida << std::fixed << std::setprecision(2)
-               << "\nDesvio de la alternativa:\n"
-               << "  Delta costo: "
-               << rutas.alternativa.costo - rutas.principal.costo << "\n"
-               << "  Delta longitud: "
-               << rutas.alternativa.longitud - rutas.principal.longitud << "\n"
-               << "  Delta tiempo: "
-               << rutas.alternativa.tiempo - rutas.principal.tiempo << "\n";
-    }
-    return salida.str();
+    return resultado;
 }
