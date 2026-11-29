@@ -51,6 +51,7 @@ public:
     int indiceDe(const std::string& id) const;
 
     /// Cierra (false) o reabre (true) una arista para simular cierres.
+    /// El índice debe ser válido; fuera de rango no modifica el grafo.
     void setHabilitada(int indiceArista, bool habilitada);
 
     /// Reabre todas las aristas cerradas.

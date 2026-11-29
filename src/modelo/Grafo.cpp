@@ -36,6 +36,7 @@ int Grafo::indiceDe(const std::string& id) const {
 }
 
 void Grafo::setHabilitada(int indiceArista, bool habilitada) {
+    if (indiceArista < 0 || indiceArista >= cantidadAristas()) return;
     aristas_[indiceArista].habilitada = habilitada;
 }
 

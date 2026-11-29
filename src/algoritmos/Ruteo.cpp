@@ -56,18 +56,25 @@ bool adyacenciaValida(const Grafo& grafo, const Adyacente& adyacente,
     return grafo.aristas()[adyacente.arista].habilitada;
 }
 
+double escalaEuclidianaAdmisible(const Grafo& grafo, Criterio criterio) {
+    double escala = Infinito::infinity();
+    for (const Arista& arista : grafo.aristas()) {
+        if (!arista.habilitada) continue;
+        const Vertice& u = grafo.vertices()[arista.u];
+        const Vertice& v = grafo.vertices()[arista.v];
+        double distancia = std::hypot(u.x - v.x, u.y - v.y);
+        if (distancia > 0.0) {
+            escala = std::min(escala, arista.peso(criterio) / distancia);
+        }
+    }
+    return std::isfinite(escala) ? escala : 0.0;
+}
+
 double heuristicaEuclidiana(const Grafo& grafo, int origen, int destino,
-                            Criterio criterio) {
+                            double escala) {
     const Vertice& a = grafo.vertices()[origen];
     const Vertice& b = grafo.vertices()[destino];
-    double distancia = std::hypot(a.x - b.x, a.y - b.y);
-    if (criterio == Criterio::Distancia) return distancia;
-
-    double velocidadMaxima = 0.0;
-    for (const Arista& arista : grafo.aristas()) {
-        if (arista.habilitada) velocidadMaxima = std::max(velocidadMaxima, arista.velocidad);
-    }
-    return velocidadMaxima > 0.0 ? distancia / velocidadMaxima : 0.0;
+    return std::hypot(a.x - b.x, a.y - b.y) * escala;
 }
 
 } // namespace
@@ -110,6 +117,77 @@ ResultadoRuta Ruteo::dijkstra(const Grafo& grafo, int origen, int destino,
     return resultado;
 }
 
+ResultadoCierre Ruteo::simularCierres(Grafo& grafo, int origen, int destino,
+                                      Criterio criterio,
+                                      const std::vector<int>& aristas) {
+    ResultadoCierre resultado;
+    resultado.rutaAntes = dijkstra(grafo, origen, destino, criterio);
+
+    for (int indice : aristas) {
+        if (indice < 0 || indice >= grafo.cantidadAristas()) {
+            resultado.invalidas.push_back(indice);
+            continue;
+        }
+        const Arista& arista = grafo.aristas()[indice];
+        if (!arista.sePuedeCerrar) {
+            resultado.noCerrables.push_back(indice);
+            continue;
+        }
+        grafo.setHabilitada(indice, false);
+        resultado.cerradas.push_back(indice);
+    }
+
+    resultado.rutaDespues = dijkstra(grafo, origen, destino, criterio);
+    if (resultado.desvioCuantificado()) {
+        resultado.deltaCosto =
+            resultado.rutaDespues.costo - resultado.rutaAntes.costo;
+        resultado.deltaLongitud =
+            resultado.rutaDespues.longitud - resultado.rutaAntes.longitud;
+        resultado.deltaTiempo =
+            resultado.rutaDespues.tiempo - resultado.rutaAntes.tiempo;
+    }
+    return resultado;
+}
+
+std::string Ruteo::textoCierre(const Grafo& grafo,
+                               const ResultadoCierre& cierre,
+                               Criterio criterio) {
+    std::ostringstream salida;
+    salida << std::fixed << std::setprecision(2);
+    salida << "SIMULACION DE CIERRES\n";
+
+    if (cierre.cerradas.empty()) {
+        salida << "  No se aplico ningun cierre valido.\n";
+    } else {
+        salida << "  Aristas cerradas:";
+        for (int e : cierre.cerradas) {
+            const Arista& arista = grafo.aristas()[e];
+            salida << " " << grafo.vertices()[arista.u].id << "-"
+                   << grafo.vertices()[arista.v].id;
+        }
+        salida << "\n";
+    }
+    if (!cierre.noCerrables.empty())
+        salida << "  Aristas no permitidas para cierre: " << cierre.noCerrables.size() << "\n";
+    if (!cierre.invalidas.empty())
+        salida << "  Indices invalidos: " << cierre.invalidas.size() << "\n";
+
+    salida << "\nRuta antes del cierre:\n";
+    salida << textoRuta(grafo, cierre.rutaAntes, criterio);
+    salida << "\nRuta despues del cierre:\n";
+    salida << textoRuta(grafo, cierre.rutaDespues, criterio);
+
+    if (cierre.desvioCuantificado()) {
+        salida << "\nDeltas (despues - antes):\n"
+               << "  Delta costo: " << cierre.deltaCosto << "\n"
+               << "  Delta longitud: " << cierre.deltaLongitud << "\n"
+               << "  Delta tiempo: " << cierre.deltaTiempo << "\n";
+    } else if (cierre.rutaAntes.encontrada && !cierre.rutaDespues.encontrada) {
+        salida << "\n  El cierre elimina toda ruta entre los nodos solicitados.\n";
+    }
+    return salida.str();
+}
+
 ResultadoRuta Ruteo::aEstrella(const Grafo& grafo, int origen, int destino,
                                Criterio criterio) {
     int n = grafo.cantidadVertices();
@@ -118,17 +196,18 @@ ResultadoRuta Ruteo::aEstrella(const Grafo& grafo, int origen, int destino,
     std::vector<double> distancia(n, Infinito::infinity());
     std::vector<int> padreNodo(n, -1);
     std::vector<int> padreArista(n, -1);
+    const double escala = escalaEuclidianaAdmisible(grafo, criterio);
     distancia[origen] = 0.0;
 
     using Estado = std::pair<double, int>;
     std::priority_queue<Estado, std::vector<Estado>, std::greater<Estado>> cola;
-    cola.push({heuristicaEuclidiana(grafo, origen, destino, criterio), origen});
+    cola.push({heuristicaEuclidiana(grafo, origen, destino, escala), origen});
 
     while (!cola.empty()) {
         auto [estimado, u] = cola.top();
         cola.pop();
         double costoReal = distancia[u];
-        if (estimado != costoReal + heuristicaEuclidiana(grafo, u, destino, criterio)) continue;
+        if (estimado != costoReal + heuristicaEuclidiana(grafo, u, destino, escala)) continue;
         if (u == destino) break;
 
         for (const Adyacente& adyacente : grafo.adyacentes(u)) {
@@ -140,7 +219,7 @@ ResultadoRuta Ruteo::aEstrella(const Grafo& grafo, int origen, int destino,
                 padreNodo[v] = u;
                 padreArista[v] = adyacente.arista;
                 double prioridad = costo +
-                    heuristicaEuclidiana(grafo, v, destino, criterio);
+                    heuristicaEuclidiana(grafo, v, destino, escala);
                 cola.push({prioridad, v});
             }
         }
@@ -158,21 +237,24 @@ ResultadoAlternativa Ruteo::rutaAlternativa(const Grafo& grafo, int origen,
     if (!resultado.principal.encontrada) return resultado;
 
     ResultadoTarjan tarjan = Conectividad::tarjan(grafo);
+    int aristaPuenteMasPesada = -1;
     for (int arista : resultado.principal.aristas) {
         if (std::find(tarjan.puentes.begin(), tarjan.puentes.end(), arista) !=
             tarjan.puentes.end()) {
-            resultado.aristaEvitada = arista;
-            break;
+            if (aristaPuenteMasPesada == -1 ||
+                grafo.aristas()[arista].peso(criterio) >
+                    grafo.aristas()[aristaPuenteMasPesada].peso(criterio)) {
+                aristaPuenteMasPesada = arista;
+            }
         }
     }
 
+    resultado.aristaEvitada = aristaPuenteMasPesada;
     if (resultado.aristaEvitada == -1) {
-        double maximo = -1.0;
         for (int arista : resultado.principal.aristas) {
-            double peso = grafo.aristas()[arista].peso(criterio);
-            if (peso > maximo ||
-                peso == maximo && arista < resultado.aristaEvitada) {
-                maximo = peso;
+            if (resultado.aristaEvitada == -1 ||
+                grafo.aristas()[arista].peso(criterio) >
+                    grafo.aristas()[resultado.aristaEvitada].peso(criterio)) {
                 resultado.aristaEvitada = arista;
             }
         }
@@ -229,10 +311,11 @@ std::string Ruteo::textoRuta(const Grafo& grafo, const ResultadoRuta& ruta,
         salida << vertice.id;
     }
     salida << "\nAristas recorridas:\n";
-    for (int e : ruta.aristas) {
+    for (size_t i = 0; i < ruta.aristas.size(); ++i) {
+        int e = ruta.aristas[i];
         const Arista& arista = grafo.aristas()[e];
-        salida << "  " << grafo.vertices()[arista.u].id << " - "
-               << grafo.vertices()[arista.v].id
+        salida << "  " << grafo.vertices()[ruta.nodos[i]].id << " -> "
+               << grafo.vertices()[ruta.nodos[i + 1]].id
                << " [longitud " << arista.longitud
                << ", tiempo " << arista.tiempo()
                << ", costo " << arista.peso(criterio) << "]\n";
@@ -241,5 +324,32 @@ std::string Ruteo::textoRuta(const Grafo& grafo, const ResultadoRuta& ruta,
            << "): " << ruta.costo << "\n"
            << "Longitud total: " << ruta.longitud << "\n"
            << "Tiempo total: " << ruta.tiempo << "\n";
+    return salida.str();
+}
+
+std::string Ruteo::textoAlternativa(const Grafo& grafo,
+                                    const ResultadoAlternativa& rutas,
+                                    Criterio criterio) {
+    std::ostringstream salida;
+    salida << "RUTA OPTIMA\n" << textoRuta(grafo, rutas.principal, criterio);
+    salida << "\nRUTA ALTERNATIVA\n";
+    if (rutas.aristaEvitada >= 0 &&
+        rutas.aristaEvitada < grafo.cantidadAristas()) {
+        const Arista& arista = grafo.aristas()[rutas.aristaEvitada];
+        salida << "Arista critica evitada: "
+               << grafo.vertices()[arista.u].id << " - "
+               << grafo.vertices()[arista.v].id << "\n";
+    }
+    salida << textoRuta(grafo, rutas.alternativa, criterio);
+    if (rutas.principal.encontrada && rutas.alternativa.encontrada) {
+        salida << std::fixed << std::setprecision(2)
+               << "\nDesvio de la alternativa:\n"
+               << "  Delta costo: "
+               << rutas.alternativa.costo - rutas.principal.costo << "\n"
+               << "  Delta longitud: "
+               << rutas.alternativa.longitud - rutas.principal.longitud << "\n"
+               << "  Delta tiempo: "
+               << rutas.alternativa.tiempo - rutas.principal.tiempo << "\n";
+    }
     return salida.str();
 }
